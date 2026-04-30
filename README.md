@@ -1,6 +1,6 @@
 # JAX KernelLab
 
-Autodiff, JAXPR-style tracing, XLA inspection, and Pallas kernel experiments for the NVIDIA JAX compiler/runtime + GPU performance intern role.
+Autodiff, JAXPR-style tracing, XLA inspection, and Pallas kernel experiments.
 
 ## Thesis
 
@@ -10,9 +10,8 @@ This project is built to show the path below the normal model API:
 reverse-mode autodiff -> tracing -> JAXPR-style IR -> backend lowering -> JAX/XLA inspection -> Pallas kernel benchmarking
 ```
 
-It is intentionally small, readable, and modular. The CPU path runs with only NumPy. The JAX and Pallas paths activate when JAX is installed, and the Pallas path is intended for NVIDIA GPU environments.
+The CPU path runs with only NumPy. The JAX and Pallas paths activate when JAX is installed, and the Pallas path is intended for NVIDIA GPU environments.
 
-## Why This Matches The Role
 
 - **Autograd:** reverse-mode autodiff implemented from scratch in `kernellab.autodiff`.
 - **Tracing:** Python functions can be traced into a JAXPR-style IR in `kernellab.tracing`.
