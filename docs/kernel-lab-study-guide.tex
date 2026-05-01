@@ -1,0 +1,463 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.48in,columnsep=0.22in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.94]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+\usepackage{ragged2e}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{xurl}
+\usepackage[colorlinks=true,urlcolor=blue!45!black,linkcolor=black]{hyperref}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{536471}
+\definecolor{blue}{HTML}{1D4E89}
+\definecolor{cyanbox}{HTML}{EAF7FF}
+\definecolor{greenbox}{HTML}{EAF8EF}
+\definecolor{amberbox}{HTML}{FFF7E0}
+\definecolor{rosebox}{HTML}{FFF0F0}
+\definecolor{violetbox}{HTML}{F4F0FF}
+\definecolor{codebg}{HTML}{F7F9FC}
+\definecolor{line}{HTML}{D5DEE8}
+\definecolor{purple}{HTML}{6E3EA8}
+\definecolor{teal}{HTML}{087F73}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize JAX KernelLab Study Guide}
+\fancyhead[R]{\scriptsize Autodiff -> IR -> XLA -> Pallas}
+\fancyfoot[C]{\scriptsize \thepage}
+\renewcommand{\headrulewidth}{0.2pt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\columnseprule}{0.2pt}
+\RaggedRight
+\emergencystretch=2em
+\sloppy
+
+\titleformat{\section}{\color{blue}\Large\bfseries}{\thesection}{0.45em}{}
+\titleformat{\subsection}{\color{ink}\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt,parsep=0pt}
+
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{line},
+  breaklines=true,
+  columns=fullflexible,
+  showstringspaces=false,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{muted},
+  stringstyle=\color{teal},
+  aboveskip=4pt,
+  belowskip=4pt,
+  xleftmargin=2pt,
+  xrightmargin=2pt
+}
+\lstdefinestyle{text}{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{line},
+  breaklines=true,
+  columns=fullflexible,
+  showstringspaces=false,
+  aboveskip=4pt,
+  belowskip=4pt,
+  xleftmargin=2pt,
+  xrightmargin=2pt
+}
+
+\tcbset{
+  enhanced,
+  breakable,
+  sharp corners,
+  boxrule=0.35pt,
+  colframe=line,
+  left=4pt,
+  right=4pt,
+  top=4pt,
+  bottom=4pt,
+  boxsep=1pt,
+  before skip=4pt,
+  after skip=4pt,
+  fonttitle=\bfseries,
+  title filled=false,
+  coltitle=ink
+}
+\newtcolorbox{modelbox}[1]{colback=cyanbox,title={#1}}
+\newtcolorbox{decisionbox}[1]{colback=greenbox,title={#1}}
+\newtcolorbox{warnbox}[1]{colback=rosebox,title={#1}}
+\newtcolorbox{drillbox}[1]{colback=amberbox,title={#1}}
+\newtcolorbox{promptbox}[1]{colback=violetbox,title={#1},fontupper=\footnotesize}
+
+\tikzset{
+  nodebox/.style={draw=line, rounded corners=2pt, fill=cyanbox, align=center, font=\scriptsize, minimum height=0.35in, text width=0.62in},
+  greennode/.style={draw=line, rounded corners=2pt, fill=greenbox, align=center, font=\scriptsize, minimum height=0.35in, text width=0.62in},
+  warnnode/.style={draw=line, rounded corners=2pt, fill=rosebox, align=center, font=\scriptsize, minimum height=0.35in, text width=0.62in},
+  arrow/.style={-{Latex[length=2mm]}, thick, draw=muted}
+}
+
+\newcommand{\term}[1]{\textbf{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\begin{document}
+\twocolumn[{
+\begin{center}
+\includegraphics[width=1.35in]{assets/google-jax-logo.png}\\[-2pt]
+{\LARGE\bfseries JAX KernelLab Study Guide}\\
+{\large Autodiff, tracing, JAXPR-style IR, XLA inspection, and Pallas kernel thinking}\\
+\vspace{3pt}
+{\small Built for explaining the project in compiler/runtime + GPU performance interviews.}
+\end{center}
+\vspace{5pt}
+}]
+
+\section*{What This PDF Is}
+
+This guide explains the project and the domain mental model behind it. The goal is to make you sound like someone who understands the path from a Python numerical program to GPU execution, not just someone who has used \code{jax.jit}.
+
+\begin{modelbox}{Project Spine}
+\begin{center}
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=0.12in]
+\node[nodebox] (ad) {Autodiff};
+\node[nodebox, right=of ad] (tr) {Tracing};
+\node[nodebox, right=of tr] (ir) {IR};
+\node[greennode, right=of ir] (jax) {JAX/XLA};
+\node[greennode, right=of jax] (gpu) {Pallas/GPU};
+\draw[arrow] (ad) -- (tr);
+\draw[arrow] (tr) -- (ir);
+\draw[arrow] (ir) -- (jax);
+\draw[arrow] (jax) -- (gpu);
+\end{tikzpicture}
+}
+\end{center}
+\term{Story:} I built a small system that starts with reverse-mode autodiff, records programs into a JAXPR-like IR, runs a NumPy backend, compares against real JAXPR/HLO, and sets up Pallas kernel experiments for transformer-style operations.
+\end{modelbox}
+
+\begin{decisionbox}{What To Say In One Breath}
+``This project is my way of studying JAX below the model API. I implemented reverse-mode autodiff, traced computations into a typed IR, interpreted that IR with NumPy, compared the same workload to JAXPR and XLA lowering, and built a Pallas-facing benchmark path for RMSNorm/SwiGLU so I can reason about memory traffic and kernel fusion.''
+\end{decisionbox}
+
+\section{The Domain Stack}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.09in]
+\node[nodebox, text width=1.1in] (python) {Python function\\NumPy-like syntax};
+\node[nodebox, text width=1.1in, below=of python] (trace) {Tracer values\\shape/dtype known};
+\node[nodebox, text width=1.1in, below=of trace] (jaxpr) {JAXPR / KernelLab IR\\typed equations};
+\node[greennode, text width=1.1in, below=of jaxpr] (stable) {StableHLO / HLO\\compiler IR};
+\node[greennode, text width=1.1in, below=of stable] (sched) {Backend codegen\\fusion/layout};
+\node[warnnode, text width=1.1in, below=of sched] (gpu) {GPU kernels\\HBM, SRAM, warps};
+\draw[arrow] (python) -- (trace);
+\draw[arrow] (trace) -- (jaxpr);
+\draw[arrow] (jaxpr) -- (stable);
+\draw[arrow] (stable) -- (sched);
+\draw[arrow] (sched) -- (gpu);
+\end{tikzpicture}
+\end{center}
+
+\begin{modelbox}{Layer Boundary Mental Model}
+The frontend program, traced IR, optimized compiler IR, and GPU kernel schedule are different objects. An interviewer may ask where a bug or performance decision lives. Good answers say which layer owns the behavior.
+\end{modelbox}
+
+\begin{drillbox}{Ask Yourself}
+\begin{itemize}
+  \item Did Python execute, or did a tracer record it?
+  \item Is this an autodiff rule problem, an IR expressiveness problem, a compiler fusion problem, or a GPU memory problem?
+  \item Am I timing compilation, dispatch, transfer, or steady-state device execution?
+\end{itemize}
+\end{drillbox}
+
+\section{Autodiff Core}
+
+Reverse-mode autodiff is graph traversal plus local transpose rules. The forward pass computes values and records dependencies. The backward pass walks nodes in reverse topological order and accumulates gradients.
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.12in]
+\node[nodebox] (x) {$x$};
+\node[nodebox, right=of x] (w) {$W$};
+\node[greennode, below right=0.18in and -0.25in of x] (mat) {$xW$};
+\node[greennode, below=of mat] (relu) {ReLU};
+\node[warnnode, below=of relu] (sum) {loss};
+\draw[arrow] (x) -- (mat);
+\draw[arrow] (w) -- (mat);
+\draw[arrow] (mat) -- (relu);
+\draw[arrow] (relu) -- (sum);
+\draw[arrow, dashed] (sum.west) to[bend right=30] node[left, font=\tiny] {$\bar{y}$} (relu.west);
+\draw[arrow, dashed] (relu.west) to[bend right=25] (mat.west);
+\draw[arrow, dashed] (mat.west) to[bend right=20] (x.south);
+\draw[arrow, dashed] (mat.east) to[bend left=20] (w.south);
+\end{tikzpicture}
+\end{center}
+
+\begin{lstlisting}[style=py,caption={Project autodiff API}]
+x = tensor([[1.0, -2.0]], requires_grad=True)
+w = tensor([[0.5], [-1.0]], requires_grad=True)
+y = ((x @ w).relu()).sum()
+y.backward()
+print(x.grad, w.grad)
+\end{lstlisting}
+
+\begin{modelbox}{Local Rules To Know}
+\term{Matmul:} if \(Y = AB\), then \(\bar{A} = \bar{Y}B^T\), \(\bar{B} = A^T\bar{Y}\).\\
+\term{Broadcast:} if an input was broadcast, sum the gradient back over broadcast axes.\\
+\term{Reduction:} if \(y = \sum x\), the incoming scalar gradient expands to every element.
+\end{modelbox}
+
+\begin{warnbox}{Common Interview Trap}
+Do not call reverse-mode ``symbolic differentiation.'' It is program transformation over primitive operations with vector-Jacobian product rules.
+\end{warnbox}
+
+\section{Tracing And IR}
+
+Tracing runs a function with placeholder objects. Operator overloads record primitive operations instead of computing real array values.
+
+\begin{lstlisting}[style=text,caption={KernelLab IR from ./kernellab trace}]
+graph(
+  input %v0: tensor[128, 512] float32
+  input %v1: tensor[512] float32
+  input %v2: tensor[512, 1024] float32
+) {
+  %v4 = rmsnorm(%v0, %v1) {eps=1e-06}
+  %v5 = matmul(%v4, %v2)
+  %v7 = swiglu(%v6, %v5)
+  return %v7
+}
+\end{lstlisting}
+
+\begin{modelbox}{What JAXPR Adds}
+JAXPR is JAX's internal IR: typed, functional, first-order, and in algebraic normal form. That matters because compiler transformations need a small well-behaved language, not arbitrary Python objects.
+\end{modelbox}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.14in]
+\node[nodebox, text width=1.0in] (user) {user function};
+\node[greennode, text width=1.0in, right=of user] (tracer) {Tracer};
+\node[nodebox, text width=1.0in, below=of tracer] (ops) {primitive eqns};
+\node[warnnode, text width=1.0in, left=of ops] (py) {Python side effects};
+\draw[arrow] (user) -- (tracer);
+\draw[arrow] (tracer) -- (ops);
+\draw[arrow, dashed] (user) -- node[left, font=\tiny] {executes now} (py);
+\end{tikzpicture}
+\end{center}
+
+\begin{drillbox}{Interview Questions}
+\begin{itemize}
+  \item What part of a Python function does the compiler see?
+  \item Why are shape and dtype metadata needed during tracing?
+  \item Why do side effects and data-dependent Python control flow get tricky under \code{jit}?
+\end{itemize}
+\end{drillbox}
+
+\section{Lowering And HLO}
+
+Lowering means translating one representation to another representation with executable semantics. KernelLab has a NumPy interpreter for its IR. JAX lowers through its own tracing path into compiler IR.
+
+\begin{lstlisting}[style=py,caption={Benchmark/HLO command surface}]
+./kernellab bench --backend numpy
+./kernellab bench --backend jax
+./kernellab bench --backend jax-jit --dump-hlo
+\end{lstlisting}
+
+\begin{modelbox}{Compile Time vs Runtime}
+For \code{jax.jit}, the first call can include tracing, lowering, compilation, and execution. Benchmark steady-state separately by warming up and then timing repeated calls with \code{block_until_ready()}.
+\end{modelbox}
+
+\begin{decisionbox}{Decision Rule}
+Use HLO/StableHLO inspection when the performance story depends on fusion or eliminated intermediates. If XLA already fuses an op, a manual Pallas kernel may not help.
+\end{decisionbox}
+
+\section{Pallas And GPU Kernel Thinking}
+
+Pallas is a JAX extension for writing custom GPU/TPU kernels. The key shift is that you must think about memory access and how the computation is divided across accelerator compute units.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.7]
+\foreach \i in {0,...,3} {
+  \foreach \j in {0,...,2} {
+    \pgfmathtruncatemacro{\n}{\i*10+\j}
+    \draw[fill=cyanbox, draw=line] (\j,\i) rectangle ++(0.9,0.7);
+    \node[font=\tiny] at (\j+0.45,\i+0.35) {P\i,\j};
+  }
+}
+\node[font=\scriptsize, align=center] at (1.35,-0.55) {Pallas grid: one program per block};
+\end{tikzpicture}
+\end{center}
+
+\begin{modelbox}{Grid / BlockSpec Mental Model}
+A grid is an iteration space for kernel programs. A \code{BlockSpec} maps program IDs to slices of inputs and outputs. On GPUs, programs execute in parallel, so independent programs should usually write to disjoint output regions.
+\end{modelbox}
+
+\begin{lstlisting}[style=py,caption={SwiGLU Pallas epilogue shape}]
+def swiglu_kernel(up_ref, gate_ref, out_ref):
+    gate = gate_ref[...]
+    out_ref[...] = up_ref[...] * jax.nn.sigmoid(gate) * gate
+
+pl.pallas_call(
+    swiglu_kernel,
+    out_shape=jax.ShapeDtypeStruct(up.shape, up.dtype),
+)(up, gate)
+\end{lstlisting}
+
+\begin{warnbox}{Honest Performance Claim}
+The project has a Pallas-facing epilogue and benchmark harness. Do not claim a speedup until it is measured on NVIDIA hardware against XLA baselines with HLO inspection.
+\end{warnbox}
+
+\section{RMSNorm + SwiGLU}
+
+This target is transformer-relevant but smaller than attention. It touches normalization, matrix multiplication, elementwise nonlinearity, and memory traffic.
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.08in]
+\node[nodebox] (x) {$x$};
+\node[nodebox, right=of x] (rms) {RMSNorm};
+\node[greennode, above right=0.08in and 0.12in of rms] (gate) {gate matmul};
+\node[greennode, below right=0.08in and 0.12in of rms] (up) {up matmul};
+\node[warnnode, right=0.65in of rms] (sw) {SwiGLU};
+\draw[arrow] (x) -- (rms);
+\draw[arrow] (rms) -- (gate);
+\draw[arrow] (rms) -- (up);
+\draw[arrow] (gate) -- (sw);
+\draw[arrow] (up) -- (sw);
+\end{tikzpicture}
+\end{center}
+
+\begin{modelbox}{Formulas}
+\[
+\mathrm{RMSNorm}(x)=x \cdot \mathrm{rsqrt}(\mathrm{mean}(x^2)+\epsilon)\cdot w
+\]
+\[
+\mathrm{SwiGLU}(u,g)=u \cdot \sigma(g) \cdot g
+\]
+\end{modelbox}
+
+\begin{drillbox}{Why This Is A Good Kernel Study}
+\begin{itemize}
+  \item It has real transformer relevance.
+  \item Elementwise intermediates can create memory traffic.
+  \item It tests whether XLA fusion is already enough.
+  \item It is simpler to validate than attention.
+\end{itemize}
+\end{drillbox}
+
+\section{Benchmark Discipline}
+
+\begin{center}
+\begin{tikzpicture}[x=0.95cm,y=0.34cm]
+\draw[->, draw=muted] (0,0) -- (4.4,0);
+\draw[->, draw=muted] (0,0) -- (0,4.2);
+\draw[fill=rosebox, draw=line] (0.4,0) rectangle (1.2,3.5);
+\draw[fill=amberbox, draw=line] (1.6,0) rectangle (2.4,1.4);
+\draw[fill=greenbox, draw=line] (2.8,0) rectangle (3.6,1.2);
+\node[font=\tiny, rotate=45] at (0.8,-0.5) {first call};
+\node[font=\tiny, rotate=45] at (2.0,-0.5) {warm p50};
+\node[font=\tiny, rotate=45] at (3.2,-0.5) {warm p95};
+\node[font=\tiny] at (2.2,4.0) {separate compile from steady-state};
+\end{tikzpicture}
+\end{center}
+
+\begin{modelbox}{Correct GPU Timing}
+\begin{itemize}
+  \item Warm up before timing.
+  \item Use \code{block_until_ready()} so async dispatch does not lie.
+  \item Report p50 and p95, not only mean.
+  \item Separate compile time from steady-state runtime.
+  \item Estimate bytes moved; then compute achieved bandwidth.
+\end{itemize}
+\end{modelbox}
+
+\begin{lstlisting}[style=py,caption={Core timing shape from backends.py}]
+compiled_or_first = fn(*args)
+compiled_or_first.block_until_ready()
+
+for _ in range(warmup):
+    fn(*args).block_until_ready()
+
+for _ in range(runs):
+    t0 = perf_counter()
+    fn(*args).block_until_ready()
+    samples.append(perf_counter() - t0)
+\end{lstlisting}
+
+\section{Codebase Map}
+
+\begin{modelbox}{Files To Know}
+\term{autodiff.py:} Tensor, Dependency, reverse topological backward.\\
+\term{tracing.py:} Tracer, TraceContext, shape propagation.\\
+\term{ir.py:} Var, Op, Graph, pretty printer.\\
+\term{backends.py:} NumPy interpreter, JAX optional backend, benchmark harness.\\
+\term{pallas\_kernels.py:} traffic estimates, Pallas epilogue, GPU milestone path.\\
+\term{cli.py:} interview/demo command surface.
+\end{modelbox}
+
+\begin{drillbox}{Walkthrough Order}
+\begin{enumerate}
+  \item Run \code{./kernellab autodiff}; explain the gradient.
+  \item Run \code{./kernellab trace}; explain the IR.
+  \item Run \code{./kernellab bench --backend numpy}; explain semantics and timing.
+  \item With JAX installed, compare \code{make\_jaxpr} and dump HLO.
+  \item On NVIDIA GPU, benchmark Pallas vs JAX/XLA baseline.
+\end{enumerate}
+\end{drillbox}
+
+\section{Interview Drill Sheet}
+
+\begin{promptbox}{Explain Like A Systems Intern}
+``Autodiff gives derivative rules over primitives. Tracing turns a Python function into a typed IR. Lowering translates that IR into compiler IR like HLO/StableHLO. XLA optimizes and emits backend code. Pallas is useful when I need more explicit control over block-level memory access or fusion than the compiler chooses automatically.''
+\end{promptbox}
+
+\begin{drillbox}{Questions They Could Ask}
+\begin{itemize}
+  \item Why does reverse-mode autodiff need a topological order?
+  \item How does \code{jax.make\_jaxpr} differ from running the function eagerly?
+  \item What does ANF buy a compiler?
+  \item Why is first-call \code{jax.jit} timing misleading?
+  \item What does \code{block\_until\_ready()} protect against?
+  \item When would a Pallas kernel lose to XLA?
+  \item What memory traffic does RMSNorm/SwiGLU create?
+  \item How would you validate numerical error in fp32/bf16/fp16?
+\end{itemize}
+\end{drillbox}
+
+\section{Study Plan}
+
+\begin{enumerate}
+  \item Read \code{autodiff.py}; derive each local gradient rule.
+  \item Read \code{tracing.py}; hand-trace a two-layer MLP.
+  \item Compare KernelLab IR with JAXPR and list differences.
+  \item Dump HLO for RMSNorm/SwiGLU and circle fusions.
+  \item Run benchmark sweeps over batch/hidden/intermediate sizes.
+  \item On NVIDIA hardware, profile Pallas vs JAX/XLA.
+  \item Turn measured results into resume bullets only after validation.
+\end{enumerate}
+
+\section{References}
+
+\begin{promptbox}{Web-Pulled Sources And Image Attribution}
+JAX logo image: Wikimedia Commons file ``Google JAX logo.svg,'' source Google JAX, Apache License 2.0, with trademark note. \url{https://commons.wikimedia.org/wiki/File:Google_JAX_logo.svg}\\
+JAXPR internals: JAX docs describe jaxprs as typed, functional, first-order IR in ANF. \url{https://docs.jax.dev/en/latest/jaxpr.html}\\
+JAX tracing: JAX docs show \code{jit} tracing with tracer objects standing in for real arrays. \url{https://docs.jax.dev/en/latest/tracing.html}\\
+Pallas: JAX docs describe Pallas as custom GPU/TPU kernels with lower-level memory/control concerns. \url{https://docs.jax.dev/en/latest/pallas/index.html}\\
+Pallas grids and BlockSpecs: official docs explain grids, \code{program\_id}, and block slicing. \url{https://docs.jax.dev/en/latest/pallas/quickstart.html}\\
+StableHLO/OpenXLA: StableHLO is a portability layer between ML frameworks and compilers. \url{https://openxla.org/stablehlo}
+\end{promptbox}
+
+\end{document}

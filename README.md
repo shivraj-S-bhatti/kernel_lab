@@ -61,6 +61,12 @@ pip install -e ".[jax,dev]"
 
 ## Educational Walkthrough
 
+For a polished study artifact with diagrams, code snippets, interview drills,
+and web-sourced references, see
+[`docs/kernel-lab-study-guide.pdf`](docs/kernel-lab-study-guide.pdf). The
+editable LaTeX source is
+[`docs/kernel-lab-study-guide.tex`](docs/kernel-lab-study-guide.tex).
+
 ### 1. Autodiff mental model
 
 Reverse-mode autodiff is a graph problem. The forward pass builds values and local vector-Jacobian product rules. The backward pass walks the graph in reverse topological order and accumulates gradients into leaves.
